@@ -37,9 +37,11 @@ def read_csv(path: Path) -> list[dict[str, str]]:
 
 
 def pre_media_contribution(order: dict[str, str]) -> float:
-    revenue = float(order["net_revenue"]) + float(order["shipping_charged"])
-    variable_cost = sum(float(order[field]) for field in ("cogs", "packaging_cost", "shipping_cost", "gateway_fee"))
-    return revenue - variable_cost
+    fields = ("net_revenue", "shipping_charged", "cogs", "packaging_cost", "shipping_cost", "gateway_fee")
+    values = [float(order[field]) for field in fields]
+    if not all(isfinite(v) and v >= 0 for v in values):
+        raise ValueError("Expected finite nonnegative revenue and costs.")
+    return sum(values[:2]) - sum(values[2:])
 
 
 def contribution_path(
@@ -49,6 +51,10 @@ def contribution_path(
     scenario: Scenario,
 ) -> list[float]:
     """Expected cumulative pre-media contribution per acquired buyer, from month zero."""
+    if not all(isfinite(v) for v in (first_order, repeat_order, subscription_order)):
+        raise ValueError("Expected finite order contribution.")
+    if not isfinite(scenario.cac_multiple) or scenario.cac_multiple <= 0 or not all(0 <= p <= 1 for p in (scenario.repeat_probability, scenario.subscription_attach, scenario.monthly_subscription_retention)):
+        raise ValueError("Invalid scenario assumptions.")
     cumulative = [first_order]
     for month in range(1, HORIZON_MONTHS + 1):
         subscription = (
@@ -72,8 +78,12 @@ def marginal_scenarios(campaign_id: str, incremental_budget: float, data_dir: Pa
         for row in read_csv(data_dir / "sample_ad_spend.csv")
         if row["campaign_id"] == campaign_id and row["campaign_objective"] == "acquisition"
     ]
-    spend = sum(float(row["spend"]) for row in campaigns)
-    new_customers = sum(int(row["new_customers"]) for row in campaigns)
+    spends = [float(row["spend"]) for row in campaigns]
+    counts = [int(row["new_customers"]) for row in campaigns]
+    if not all(isfinite(v) and v >= 0 for v in spends) or not all(v >= 0 for v in counts):
+        raise ValueError("Expected nonnegative campaign spend and acquisition counts.")
+    spend = sum(spends)
+    new_customers = sum(counts)
     if not isfinite(spend) or spend <= 0 or new_customers <= 0:
         raise ValueError("The selected acquisition campaign needs positive spend and new-customer counts.")
 

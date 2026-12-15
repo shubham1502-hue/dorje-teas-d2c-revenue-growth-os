@@ -30,5 +30,15 @@ class MarginalAcquisitionTests(unittest.TestCase):
             marginal_scenarios("unknown", 10_000)
 
 
+    def test_invalid_scenario_rejected(self):
+        with self.assertRaisesRegex(ValueError, "Invalid scenario"):
+            contribution_path(100, 20, 50, Scenario("Invalid", 1, 1.1, .5, .5))
+
+    def test_negative_cost_rejected(self):
+        row = dict(net_revenue="100", shipping_charged="0", cogs="-1", packaging_cost="0", shipping_cost="0", gateway_fee="0")
+        with self.assertRaisesRegex(ValueError, "nonnegative"):
+            pre_media_contribution(row)
+
+
 if __name__ == "__main__":
     unittest.main()
